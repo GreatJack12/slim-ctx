@@ -60,6 +60,8 @@ export function detectFormat(text) {
 
   if (
     /(RUN\s+v\d+\.\d+|Test Files\s+\d+|Tests\s+\d+ passed|ℹ tests \d+)/m.test(sample) ||
+    /^bun test v\d/m.test(sample) ||
+    /^running \d+ tests? from .+_test\.[cm]?[jt]sx?\s*$/m.test(sample) ||
     (/^\s*(?:✓|✔|×|✖)\s+.+\(\d+(?:\.\d+)?\s?ms\)/m.test(sample)) ||
     /^\s*(?:PASS|FAIL)\s+\S+\.(?:test|spec)\.[jt]sx?/m.test(sample)
   ) {

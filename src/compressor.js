@@ -176,6 +176,16 @@ function compressJsTest(lines) {
   const out = [];
   let passOmitted = 0;
   let inError = false;
+  let denoOutput = false;
+  let denoDiagnostics = false;
+  const bun = lines.some((line) => /^bun test v\d/.test(line));
+  const deno = lines.some((line) => /^running \d+ tests? from .+_test\.[cm]?[jt]sx?\s*$/.test(line));
+  const isPass = (line) =>
+    /^\s*(PASS|✓|✔|ok \d+)\s+/.test(line) ||
+    (!ERROR_LINE_RE.test(line) && (
+      (bun && /^\s*\(pass\)\s+.+\s+\[[\d.]+m?s\]\s*$/.test(line)) ||
+      (deno && /^\S.*\s+\.\.\.\s+ok\s+\([\d.]+m?s\)\s*$/.test(line))
+    ));
 
   const flushPass = () => {
     if (passOmitted > 0) {
@@ -185,6 +195,18 @@ function compressJsTest(lines) {
   };
 
   for (const line of lines) {
+    if (deno && /^\s*-{5,}\s+(?:(?:pre-test|post-test)\s+)?output(?:\s+end)?\s+-{5,}\s*$/.test(line)) {
+      flushPass();
+      denoOutput = !/\boutput\s+end\b/.test(line);
+      out.push(line);
+      continue;
+    }
+    if (deno && !denoOutput && /^\s*ERRORS\s*$/.test(line)) denoDiagnostics = true;
+    if (deno && (denoOutput || denoDiagnostics)) {
+      flushPass();
+      out.push(line);
+      continue;
+    }
     // Summary lines always stay
     if (/^\s*(Test Files|Tests|Start at|Duration|ℹ (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms))/.test(line)) {
       flushPass();
@@ -199,7 +221,7 @@ function compressJsTest(lines) {
       continue;
     }
     if (inError) {
-      if (/^\s*(PASS|✓|✔|ok \d+)\s+/.test(line)) {
+      if (isPass(line)) {
         inError = false;
         passOmitted += 1;
         continue;
@@ -208,7 +230,7 @@ function compressJsTest(lines) {
       continue;
     }
     if (
-      /^\s*(PASS|✓|✔|ok \d+)\s+/.test(line) ||
+      isPass(line) ||
       /^\s*·\s+/.test(line)
     ) {
       passOmitted += 1;

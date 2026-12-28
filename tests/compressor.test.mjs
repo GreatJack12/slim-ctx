@@ -47,6 +47,93 @@ test('compresses vitest output while keeping assertion failure and totals', () =
   assert.match(res.output, /1 failed \| 80 passed/);
 });
 
+test('compacts Bun passing tests while preserving mixed failure details', () => {
+  const failure = [
+    '(fail) validates expired token [2.00ms]',
+    'error: expect(received).toBe(expected)',
+    'Expected: 401',
+    'Received: 200',
+    '    at tests/auth.test.ts:42:18',
+  ];
+  const raw = [
+    'bun test v1.2.0',
+    'tests/auth.test.ts:',
+    ...Array.from({ length: 80 }, (_, i) => `(pass) accepts valid token ${i} [1.00ms]`),
+    ...failure,
+    ...Array.from({ length: 80 }, (_, i) => `(pass) refreshes valid token ${i} [1.00ms]`),
+    ' 160 pass',
+    ' 1 fail',
+    ' 161 expect() calls',
+    'Ran 161 tests across 1 file. [190.00ms]',
+  ].join('\n');
+  const res = compressOutput(raw);
+  for (const line of failure) assert.ok(res.output.includes(line), `missing: ${line}`);
+  assert.ok(res.output.includes(' 160 pass'));
+  assert.ok(res.output.includes(' 1 fail'));
+  assert.ok(res.output.includes('Ran 161 tests across 1 file. [190.00ms]'));
+  assert.doesNotMatch(res.output, /accepts valid token 40/);
+  assert.doesNotMatch(res.output, /refreshes valid token 40/);
+});
+
+test('compacts Deno passing tests while preserving mixed failure details', () => {
+  const failure = [
+    'rejects expired token ... FAILED (2ms)',
+    ' ERRORS ',
+    'error: AssertionError: Values are not equal.',
+    '    actual: 200',
+    '    actual output ... ok (1ms)',
+    'actual output ... ok (1ms)',
+    '  expected: 401',
+    '    at file:///workspace/tests/auth_test.ts:42:9',
+  ];
+  const raw = [
+    'running 41 tests from ./tests/auth_test.ts',
+    '------- pre-test output -------',
+    'pre-test output ... ok (1ms)',
+    '    pre-test detail ... ok (1ms)',
+    '----- output end -----',
+    ...Array.from({ length: 20 }, (_, i) => `accepts valid token ${i} ... ok (1ms)`),
+    failure[0],
+    '------- output -------',
+    'test output ... ok (1ms)',
+    '    test detail ... ok (1ms)',
+    '----- output end -----',
+    ...Array.from({ length: 20 }, (_, i) => `refreshes valid token ${i} ... ok (1ms)`),
+    '------- post-test output -------',
+    'post-test output ... ok (1ms)',
+    '    post-test detail ... ok (1ms)',
+    '----- output end -----',
+    ...failure.slice(1),
+    ' FAILURES ',
+    '    rejects expired token => ./tests/auth_test.ts:42:9',
+    'FAILED | 40 passed | 1 failed (50ms)',
+    'error: Test failed',
+  ].join('\n');
+  const res = compressOutput(raw);
+  for (const line of failure) assert.ok(res.output.includes(line), `missing: ${line}`);
+  for (const line of ['pre-test output ... ok (1ms)', '    pre-test detail ... ok (1ms)',
+    'test output ... ok (1ms)', '    test detail ... ok (1ms)',
+    'post-test output ... ok (1ms)', '    post-test detail ... ok (1ms)']) {
+    assert.ok(res.output.includes(line), `missing: ${line}`);
+  }
+  assert.ok(res.output.includes('    rejects expired token => ./tests/auth_test.ts:42:9'));
+  assert.ok(res.output.includes('FAILED | 40 passed | 1 failed (50ms)'));
+  assert.ok(res.output.includes('error: Test failed'));
+  assert.doesNotMatch(res.output, /accepts valid token 10/);
+  assert.doesNotMatch(res.output, /refreshes valid token 10/);
+});
+
+test('preserves mypy diagnostics and final summary', () => {
+  const diagnostics = [
+    'src/auth.py:42: error: Incompatible return value type (got "str", expected "int")  [return-value]',
+    'src/api.py:17: error: Argument 1 has incompatible type "None"; expected "str"  [arg-type]',
+  ];
+  const summary = 'Found 2 errors in 2 files (checked 20 source files)';
+  const res = compressOutput([...diagnostics, summary].join('\n'));
+  for (const line of diagnostics) assert.ok(res.output.includes(line), `missing: ${line}`);
+  assert.ok(res.output.includes(summary));
+});
+
 test('compresses git log into 1-line commit summaries', () => {
   const f = buildFixtures().find((x) => x.name.startsWith('git log'));
   const res = compressOutput(f.raw);
