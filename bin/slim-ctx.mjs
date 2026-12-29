@@ -7,6 +7,7 @@ import { formatStatsReport, loadStats, recordRun, resetStats } from '../src/stat
 import { checkForUpdate, getCachedUpdateInfo, performUpdate } from '../src/updater.js';
 import { handlePreToolUseHook } from '../src/hook.js';
 import { formatDoctorReport, runDoctor } from '../src/doctor.js';
+import { expandRaw, loadLastRaw, parseLineRange, saveLastRaw } from '../src/expand.js';
 
 function parseArgs(argv) {
   const opts = {
@@ -24,6 +25,9 @@ function parseArgs(argv) {
     mcp: false,
     hook: false,
     help: false,
+    query: null,
+    lines: null,
+    expandError: null,
     command: [],
   };
 
@@ -34,7 +38,7 @@ function parseArgs(argv) {
       opts.command.push(arg);
       continue;
     }
-    if (i === 0 && ['init', 'install', 'uninstall', 'stats', 'update', 'doctor'].includes(arg)) {
+    if (i === 0 && ['init', 'install', 'uninstall', 'stats', 'update', 'doctor', 'expand'].includes(arg)) {
       opts.subcommand = arg === 'install' ? 'init' : arg;
       continue;
     }
@@ -68,6 +72,12 @@ function parseArgs(argv) {
     } else if (arg === '--context' && argv[i + 1]) {
       opts.contextLines = Math.max(0, Number(argv[i + 1]) || 2);
       i += 1;
+    } else if (arg === '--query') {
+      if (argv[i + 1] === undefined) opts.expandError = '--query needs a value';
+      else { opts.query = argv[i + 1]; i += 1; }
+    } else if (arg === '--lines') {
+      if (argv[i + 1] === undefined) opts.expandError = '--lines needs a value like 10-40';
+      else { opts.lines = argv[i + 1]; i += 1; }
     } else if (arg === '-h' || arg === '--help') {
       opts.help = true;
     } else {
@@ -95,6 +105,7 @@ function printHelp() {
   slim-ctx uninstall [--dry-run]              Remove slim-ctx from AI tool configs
   slim-ctx stats [--json] [--reset]           Show local lifetime token savings
   slim-ctx doctor [--json]                    Check detected AI tools, PATH, hook & updates
+  slim-ctx expand [--query <text>] [--lines <start>-<end>]  Inspect omitted lines from the last run
   slim-ctx update [--check] [--json]          Check GitHub and refresh cached copy
   slim-ctx [options] -- <command>             Run a command and compress its output
   <command> | slim-ctx [options]              Compress piped stdout/stderr
@@ -116,6 +127,8 @@ Options:
   --dry-run            Preview config edits without writing files
   --check              Only check for updates without refreshing cache
   --reset              Reset saved local stats (with \`slim-ctx stats\`)
+  --query <text>       With \`expand\`: search the last raw output (2 lines of context)
+  --lines <a>-<b>      With \`expand\`: show raw lines a-b (max 200 per call)
   -h, --help           Show this help`);
 }
 
@@ -165,6 +178,24 @@ async function main() {
     process.exit(0);
   }
 
+  if (opts.subcommand === 'expand') {
+    let range = null;
+    if (opts.lines !== null) {
+      range = parseLineRange(opts.lines);
+      if (!range) opts.expandError = `--lines must look like 10-40, got "${opts.lines}"`;
+    }
+    if (opts.expandError) {
+      console.error(`slim-ctx expand: ${opts.expandError}`);
+      process.exit(1);
+    }
+    const raw = loadLastRaw();
+    if (raw === null) {
+      console.error('No previous raw output saved yet. Run a command with `slim-ctx -- <cmd>` first, then `slim-ctx expand`.');
+      process.exit(1);
+    }
+    console.log(expandRaw(raw, { query: opts.query, startLine: range?.startLine, endLine: range?.endLine }));
+    process.exit(0);
+  }
   if (opts.subcommand === 'doctor') {
     const report = runDoctor();
     console.log(opts.json ? JSON.stringify(report, null, 2) : formatDoctorReport(report));
@@ -226,6 +257,8 @@ async function main() {
       process.exit(1);
     }
   }
+
+  saveLastRaw(rawOutput);
 
   if (opts.raw) {
     process.stdout.write(rawOutput);
