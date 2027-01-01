@@ -1107,6 +1107,8 @@ function compressGeneric(lines, maxLines, preserveDiagnostics) {
  * @param {number} [options.maxLines] Soft cap for generic fallback (default 120)
  * @param {number} [options.maxTokens] Soft token cap, with diagnostics and summaries taking priority
  * @param {number} [options.contextLines] Context lines kept around git diffs (default 2)
+ * @param {boolean} [options.quietOnPass] Keep only the final summary for clean passing output
+ * @param {number|null} [options.exitCode] Process exit code used by quietOnPass
  */
 export function compressOutput(rawText, options = {}) {
   const { maxTokens } = options;
@@ -1189,7 +1191,11 @@ export function compressOutput(rawText, options = {}) {
   }
 
   const budgetedLines = maxTokens === undefined ? finalLines : applyTokenBudget(finalLines, maxTokens);
-  const output = budgetedLines.join('\n').trim();
+  let output = budgetedLines.join('\n').trim();
+  if (options.quietOnPass && options.exitCode === 0 && !/\b(?:warn(?:ing)?|error|failed|failure)\b/i.test(raw)) {
+    const nonEmpty = budgetedLines.filter((line) => line.trim().length > 0);
+    output = (nonEmpty.at(-1) ?? '').trim();
+  }
   const rawTokens = estimateTokens(raw);
   const slimTokens = estimateTokens(output);
   const savedTokens = Math.max(0, rawTokens - slimTokens);

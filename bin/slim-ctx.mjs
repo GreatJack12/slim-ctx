@@ -63,6 +63,8 @@ function parseArgs(argv) {
     } else if ((arg === '--target' || arg === '-t') && argv[i + 1]) {
       opts.targets.push(...argv[i + 1].split(',').map((s) => s.trim()).filter(Boolean));
       i += 1;
+    } else if (arg === '--quiet-on-pass') {
+      opts.quietOnPass = true;
     } else if (arg === '--no-stats') {
       opts.stats = false;
     } else if (arg === '--json') {
@@ -132,7 +134,8 @@ Options:
   --max-lines <n>      Soft line cap for generic fallback (default: 120)
   --max-tokens <n>     Soft token cap for output, preserving diagnostics and summaries
   --context <n>        Unchanged lines kept around git diff hunks (default: 2)
-  --no-stats           Omit the token-savings header line
+--quiet-on-pass      Keep only a passing command's final summary line
+--no-stats           Omit the token-savings header line
   --json               Output structured JSON { format, output, stats }
   --raw                Disable compression (pass output straight through)
   --dry-run            Preview config edits without writing files
@@ -282,6 +285,8 @@ async function main() {
     maxLines: opts.maxLines,
     maxTokens: opts.maxTokens,
     contextLines: opts.contextLines,
+    quietOnPass: opts.quietOnPass,
+    exitCode,
   });
   recordRun(result);
 

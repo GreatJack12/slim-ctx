@@ -83,6 +83,7 @@ Or copy [`SKILL.md`](./SKILL.md) to `.claude/skills/slim-ctx/SKILL.md`.
 --max-lines <n>      Soft line cap for generic fallback (default: 120)
 --max-tokens <n>     Soft token cap for output, preserving diagnostics and summaries
 --context <n>        Unchanged lines kept around git diff hunks (default: 2)
+--quiet-on-pass      Keep only a passing command's final summary line
 --no-stats           Omit the token-savings header line
 --json               Output structured JSON { format, output, stats, exitCode }
 --raw                Pass output through uncompressed
