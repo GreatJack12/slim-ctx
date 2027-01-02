@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanTerminalText, compressOutput, estimateTokens } from '../src/compressor.js';
+import { cleanTerminalText, compressOutput, estimateTokens, redactSecrets } from '../src/compressor.js';
 import { handleRpcMessage } from '../src/mcp.js';
 import { buildFixtures } from '../scripts/benchmark.mjs';
 
@@ -1721,6 +1721,29 @@ test('redaction is opt-in and keeps ordinary identifiers and diagnostics', () =>
     assert.match(out, /\[REDACTED\]/);
     assert.doesNotMatch(out, /test.value|aaaa|bbbb|xxxx|yyyy|ZZZZ|a test value|sample-/);
   }
+});
+
+test('redaction masks passwords in connection URLs and keeps the rest of the URI', () => {
+  const uris = [
+    ['postgres://admin:s3cr3t@db.internal:5432/app', 'postgres://admin:[REDACTED]@db.internal:5432/app'],
+    ['postgresql://user:p%40ss@host/db?sslmode=require', 'postgresql://user:[REDACTED]@host/db?sslmode=require'],
+    ['mysql://root:hunter2@127.0.0.1/shop', 'mysql://root:[REDACTED]@127.0.0.1/shop'],
+    ['redis://default:topsecret@cache:6379/0', 'redis://default:[REDACTED]@cache:6379/0'],
+    ['rediss://default:topsecret@cache:6380/0', 'rediss://default:[REDACTED]@cache:6380/0'],
+    ['mongodb://app:pw123@mongo:27017/data', 'mongodb://app:[REDACTED]@mongo:27017/data'],
+    ['mongodb+srv://app:pw123@cluster.example.net/data', 'mongodb+srv://app:[REDACTED]@cluster.example.net/data'],
+    ['amqp://guest:guest@rabbit:5672/%2f', 'amqp://guest:[REDACTED]@rabbit:5672/%2f'],
+  ];
+  for (const [input, expected] of uris) {
+    assert.equal(redactSecrets(input), expected);
+  }
+  const ordinary = 'see https://example.com/user:pass@path and postgres://host/db and http://example.com/a:b';
+  assert.equal(redactSecrets(ordinary), ordinary);
+  const mixed = 'ERROR post\u001b[31mgres://u1:p1@h1/db and mysql://u2:p2@h2/db\u001b[0m';
+  assert.equal(
+    redactSecrets(mixed),
+    'ERROR postgres://u1:[REDACTED]@h1/db and mysql://u2:[REDACTED]@h2/db',
+  );
 });
 
 test('CLI redacts before raw output and last-run persistence', (t) => {

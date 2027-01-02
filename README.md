@@ -83,7 +83,7 @@ slim-ctx --timeout 300000 -- npm test          # wrapped command timeout in ms (
 slim-ctx --stats-only -- npm test              # print only the savings line (or JSON without output)
 ```
 
-> **Note on `--redact`:** Opt-in best-effort filtering (also available via `redact: true` in `compressOutput()` and MCP tools). Strips ANSI styling and masks common bearer tokens, GitHub tokens, `sk-` keys, AWS `AKIA` access key IDs, and `password=`, `secret=`, or `api_key=` values before compression, `--raw` output, and `last-run.txt` / MCP history. Short, unfamiliar, encoded, or multiline secrets may remain — inspect sensitive logs before sharing.
+> **Note on `--redact`:** Opt-in best-effort filtering (also available via `redact: true` in `compressOutput()` and MCP tools). Strips ANSI styling and masks common bearer tokens, GitHub tokens, `sk-` keys, AWS `AKIA` access key IDs, passwords in connection URLs (`postgres://`, `mysql://`, `redis://`, `mongodb://`, `amqp://`), and `password=`, `secret=`, or `api_key=` values before compression, `--raw` output, and `last-run.txt` / MCP history. Short, unfamiliar, encoded, or multiline secrets may remain — inspect sensitive logs before sharing.
 
 ## MCP server
 

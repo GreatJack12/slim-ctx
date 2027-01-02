@@ -16,7 +16,8 @@ export function redactSecrets(text) {
   return String(text ?? '').replace(ANSI_RE, '')
     .replace(/(\bBearer[ \t]+)[a-z0-9._~+/-]+=*/gi, '$1[REDACTED]')
     .replace(/\b(?:(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{16,}|AKIA[A-Z0-9]{16}\b)/g, '[REDACTED]')
-    .replace(/(\b(?:password|secret|api_key)[ \t]*=[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s,;&]+)/gi, '$1[REDACTED]');
+    .replace(/(\b(?:password|secret|api_key)[ \t]*=[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s,;&]+)/gi, '$1[REDACTED]')
+    .replace(/\b(postgres(?:ql)?|mysql|rediss?|mongodb(?:\+srv)?|amqp):\/\/([^/\s@]*):([^/\s@]+)@/gi, '$1://$2:[REDACTED]@');
 }
 
 const ERROR_LINE_RE =
