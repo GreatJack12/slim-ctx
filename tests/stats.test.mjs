@@ -57,7 +57,7 @@ test('stats records aggregate counts without storing command text or secrets', (
 
     const report = formatStatsReport(stats);
     assert.match(report, /3 runs/);
-    assert.match(report, /1,560 saved, -86\.7%/);
+    assert.ok(report.includes(`${(1560).toLocaleString()} saved, -86.7%`));
     assert.match(report, /█/);
     assert.match(report, /pytest/);
 

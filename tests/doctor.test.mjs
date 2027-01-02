@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatDoctorReport, runDoctor } from '../src/doctor.js';
@@ -64,7 +64,10 @@ test('doctor reports last-run size and valid stats JSON', () => {
     const dataDir = join(root, 'data');
     const statsPath = join(dataDir, 'stats.json');
     mkdirSync(dataDir, { recursive: true });
-    writeFileSync(join(dataDir, 'last-run.txt'), 'raw output\n');
+    const path = join(dataDir, 'last-run.txt');
+    writeFileSync(path, 'raw output\n');
+    const modified = new Date(Date.now() - 3600_000);
+    utimesSync(path, modified, modified);
     writeFileSync(statsPath, JSON.stringify({ totalRuns: 2, totalSavedTokens: 10 }));
     process.env.SLIM_CTX_STATS_PATH = statsPath;
     process.env.SLIM_CTX_DATA_DIR = dataDir;
@@ -72,6 +75,16 @@ test('doctor reports last-run size and valid stats JSON', () => {
     const report = runDoctor({ envOpts: { home: root, cwd: root, env: {} } });
     assert.equal(report.lastRun.exists, true);
     assert.equal(report.lastRun.bytes, Buffer.byteLength('raw output\n'));
+    assert.equal(report.lastRun.readable, true);
+    assert.ok(report.lastRun.ageSeconds >= 3600);
+    assert.ok(formatDoctorReport(report).includes(`11 bytes, ${report.lastRun.ageSeconds.toLocaleString()}s ago`));
+    assert.doesNotMatch(formatDoctorReport(report), /raw output/);
+
+    rmSync(path);
+    mkdirSync(path);
+    const blocked = runDoctor({ envOpts: { home: root, cwd: root, env: {} } });
+    assert.equal(blocked.lastRun.readable, false);
+    assert.match(formatDoctorReport(blocked), /last-run.*unreadable/);
     assert.equal(report.stats.parseStatus, 'ok');
   } finally {
     if (oldStatsPath === undefined) delete process.env.SLIM_CTX_STATS_PATH;

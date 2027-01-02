@@ -7,11 +7,30 @@
  *   - Local stats summary & cached update status
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { getToolTargets, runInstall } from './installer.js';
 import { getStatsPath, loadStats } from './stats.js';
 import { getCachedUpdateInfo, getLocalVersionInfo } from './updater.js';
 import { getLastRunPath } from './expand.js';
+
+function inspectLastRun(path) {
+  try {
+    const file = statSync(path);
+    const ageSeconds = Math.max(0, Math.floor((Date.now() - file.mtimeMs) / 1000));
+    let readable = false;
+    if (file.isFile()) {
+      try {
+        accessSync(path, constants.R_OK);
+        readable = true;
+      } catch {
+        // Keep the metadata even when read access is denied.
+      }
+    }
+    return { path, exists: true, bytes: file.size, ageSeconds, readable };
+  } catch (error) {
+    return { path, exists: error.code !== 'ENOENT', bytes: 0, ageSeconds: null, readable: false };
+  }
+}
 
 function inspectFile(path, { parseJson = false } = {}) {
   try {
@@ -69,7 +88,7 @@ export function runDoctor({ envOpts = {} } = {}) {
   const pathStatus = checkPathStatus({ env, platform });
   const statsPath = getStatsPath();
   const statsFile = inspectFile(statsPath, { parseJson: true });
-  const lastRun = inspectFile(getLastRunPath());
+  const lastRun = inspectLastRun(getLastRunPath());
 
   const targets = getToolTargets(envOpts);
   const dry = runInstall({ dryRun: true, envOpts });
@@ -115,7 +134,11 @@ export function formatDoctorReport(report) {
     `[stats]   ${report.stats.totalRuns.toLocaleString()} runs · ${report.stats.totalSavedTokens.toLocaleString()} tokens saved (${report.stats.path})`,
   );
   const statsWarning = report.stats.parseStatus === 'invalid' ? ' [invalid JSON]' : '';
-  lines.push(`[last-run] ${report.lastRun.exists ? `${report.lastRun.bytes.toLocaleString()} bytes` : 'not found'} (${report.lastRun.path})`);
+  const last = report.lastRun;
+  const detail = last.readable
+    ? `${last.bytes.toLocaleString()} bytes, ${last.ageSeconds.toLocaleString()}s ago`
+    : last.exists ? 'unreadable' : 'not found';
+  lines.push(`[last-run] ${detail} (${last.path})`);
   if (statsWarning) lines.push(`[warn]    Stats file contains invalid JSON${statsWarning}`);
   lines.push(`[hook]    Claude Code PreToolUse auto-wrap: ${report.claudeHook}`);
 
